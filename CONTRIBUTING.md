@@ -8,7 +8,7 @@ Thanks for helping. Bug reports and ideas are as welcome as code.
 
 ## What fits Cally
 
-Cally stays small, works from the keyboard, is good without any setup, and never contacts the internet. Graphs, accounts and toolbars are left out on purpose. The [spec](docs/spec.md) has the details.
+Cally stays small, works from the keyboard, is good without any setup, and never contacts the internet. Graphs, accounts and toolbars are left out on purpose.
 
 ## Send a change
 
