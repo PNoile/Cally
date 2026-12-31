@@ -25,6 +25,17 @@ class ResultWidget extends WidgetType {
   eq(other: ResultWidget) { return other.key === this.key; }
   ignoreEvent() { return true; }
 
+  /** The answer floats at the right edge, but the cursor belongs where the text ends. */
+  coordsAt(dom: HTMLElement) {
+    const line = dom.closest(".cm-line");
+    if (!line) return null;
+    const range = document.createRange();
+    range.setStart(line, 0);
+    range.setEndBefore(line.querySelector(".ghost") ?? dom);
+    const last = [...range.getClientRects()].at(-1);
+    return last ? { left: last.right, right: last.right, top: last.top, bottom: last.bottom } : null;
+  }
+
   toDOM(view: EditorView) {
     const { answer, reading, message } = this.line;
     const box = element("span", "result");

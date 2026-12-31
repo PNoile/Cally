@@ -76,12 +76,12 @@ export class FeatureList {
 
   private render() {
     const all: Row[] = [
-      ...FEATURES.map((f): Row => ({
-        ...f, example: f.example ?? "", choose: f.insert ? () => this.insert(f.insert!) : undefined,
-      })),
       ...this.actions.map((a): Row => ({
         group: "Shortcuts and settings", label: a.key, title: a.title, example: a.state?.() ?? "",
         search: [...a.search, "shortcut", "setting"], choose: a.run,
+      })),
+      ...FEATURES.map((f): Row => ({
+        ...f, example: f.example ?? "", choose: f.insert ? () => this.insert(f.insert!) : undefined,
       })),
     ];
     this.rows = searchFeatures(all, this.input.value);

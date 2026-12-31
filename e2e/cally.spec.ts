@@ -65,6 +65,25 @@ test("answers update as you type and as earlier lines change", async ({ page }) 
   await expect(answer(page, 1)).toHaveText("128");
 });
 
+test("the cursor stays at the end of the text", async ({ page }) => {
+  const gap = async () => {
+    const cursor = (await page.locator(".cm-cursor-primary").boundingBox())!;
+    const text = (await line(page, 0).locator("[class^=tok-]").last().boundingBox())!;
+    return Math.abs(cursor.x - (text.x + text.width));
+  };
+  for (const text of ["100=10%", "2x[3=4"]) {
+    await fresh(page);
+    await page.keyboard.type(text);
+    await expect.poll(gap).toBeLessThan(4);
+    await page.reload();
+    await expect(page.locator(".cm-cursor-primary")).toBeAttached();
+    await expect.poll(gap).toBeLessThan(4);
+    await page.keyboard.press("Home");
+    await page.keyboard.press("End");
+    await expect.poll(gap).toBeLessThan(4);
+  }
+});
+
 test("unfinished input stays quiet", async ({ page }) => {
   await fresh(page);
   await page.keyboard.type("12*(3+");

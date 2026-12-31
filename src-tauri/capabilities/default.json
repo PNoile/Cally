@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The page may only listen for events. Everything else goes through Cally's own commands.",
+  "windows": ["main"],
+  "permissions": ["core:event:default"]
+}

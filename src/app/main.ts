@@ -5,10 +5,10 @@ import "./styles.css";
 import type { Answer } from "../engine";
 import { Editor } from "./editor";
 import { type Action, FeatureList } from "./features";
+import { connect } from "./platform";
 import { LOOKS, Store, titleOf } from "./store";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const store = new Store(localStorage);
 
 let toastTimer = 0;
 function toast(text: string) {
@@ -17,7 +17,10 @@ function toast(text: string) {
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => $("toast").classList.remove("shown"), 1600);
 }
-store.onSaveError = () => toast("This browser would not save your last change");
+const saveFailed = () => toast("Your last change could not be saved");
+const { storage, app } = await connect(saveFailed);
+const store = new Store(storage);
+store.onSaveError = saveFailed;
 
 async function copy(answer: Answer | undefined) {
   if (!answer) return toast("No answer to copy yet");
@@ -68,7 +71,10 @@ function drawTabs() {
 
 /** Brings the screen in line with the store. */
 function draw() {
-  document.documentElement.dataset.look = store.state.look;
+  if (document.documentElement.dataset.look !== store.state.look) {
+    document.documentElement.dataset.look = store.state.look;
+    app?.paintTitleBar();
+  }
   editor.show(store.active.id, store.active.text);
   drawTabs();
 }
@@ -113,6 +119,17 @@ const actions: Action[] = [
   { key: "Alt+T", title: "Key replacements on or off", state: () => (store.state.replaceKeys ? "On" : "Off"), search: ["shift", "typing"], run: () =>
     setAndApply(() => store.set("replaceKeys", !store.state.replaceKeys), () => `Key replacements ${store.state.replaceKeys ? "on" : "off"}`) },
   { key: "Alt+X", title: "Clear this page. Ctrl+Z brings it back", search: ["empty", "delete", "example"], run: () => editor.clear() },
+  ...(app ? [
+    { key: "Ctrl+Alt+C", title: "Show or hide Cally from anywhere in Windows", search: ["global", "open", "window"], run: () => {} },
+    { key: "", title: "Start Cally with Windows", state: () => (app.startsWithWindows() ? "On" : "Off"), search: ["autostart", "boot", "login"], run: () => {
+      const on = !app.startsWithWindows();
+      app.setStartsWithWindows(on).then(
+        () => toast(on ? "Cally starts with Windows" : "Cally no longer starts with Windows"),
+        () => toast("Windows did not allow that change"),
+      );
+    } },
+    { key: "Ctrl+Q", title: "Quit Cally completely. Closing the window only hides it", search: ["exit", "stop"], run: () => void app.quit() },
+  ] : []),
 ];
 const goTo = (index: number) => {
   const tab = store.state.tabs[index];
@@ -121,6 +138,30 @@ const goTo = (index: number) => {
 const features = new FeatureList($("features"), actions, (text) => editor.insert(text), () => editor.focus());
 
 const codes: Record<string, string> = { Period: ".", Comma: "," };
+const run = (key: string) => actions.find((a) => a.key === key)!.run();
+/** Familiar tab keys, which a browser would keep for itself. */
+const appKeys: Record<string, () => void> = {
+  "ctrl+t": () => run("Alt+N"), "ctrl+n": () => run("Alt+N"), "ctrl+w": () => run("Alt+W"), "ctrl+shift+t": () => run("Alt+R"),
+  "ctrl+tab": () => run("Alt+."), "ctrl+shift+tab": () => run("Alt+,"), "ctrl+q": () => run("Ctrl+Q"),
+  // Keys the built-in browser would answer with reloading, printing or searching.
+  "f5": () => {}, "ctrl+r": () => {}, "ctrl+shift+r": () => {}, "ctrl+p": () => {}, "ctrl+f": () => {}, "ctrl+g": () => {}, "f3": () => {}, "f7": () => {},
+};
+if (app) {
+  window.addEventListener("keydown", (event) => {
+    if (event.altKey || event.metaKey) return;
+    const action = appKeys[`${event.ctrlKey ? "ctrl+" : ""}${event.shiftKey ? "shift+" : ""}${event.key.toLowerCase()}`];
+    if (!action) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (features.isOpen) features.toggle();
+    action();
+  }, true);
+  window.addEventListener("contextmenu", (event) => {
+    if (!(event.target as Element).closest(".cm-content, input")) event.preventDefault();
+  });
+  app.onShown(() => { if (!features.isOpen) editor.focus(); });
+}
+
 window.addEventListener("keydown", (event) => {
   if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const key = codes[event.code] ?? event.key.toUpperCase();
@@ -144,3 +185,4 @@ window.addEventListener("storage", (event) => {
 
 draw();
 editor.focus();
+if (app && !(await app.ready())) toast("Another program uses Ctrl+Alt+C, so it can't open Cally");
