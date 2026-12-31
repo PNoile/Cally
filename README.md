@@ -10,7 +10,7 @@ The first version of the Windows app is built. It works offline. More features w
 
 ## Use it
 
-Build the installer as described below, then run `Cally_0.2.0_x64-setup.exe` from `src-tauri/target/release/bundle/nsis`. It installs for your account only and needs no administrator rights. Windows may warn about an unknown publisher, because the installer isn't signed.
+Build the installer as described below, then run `Cally_0.2.1_x64-setup.exe` from `src-tauri/target/release/bundle/nsis`. It installs for your account only and needs no administrator rights. Windows may warn about an unknown publisher, because the installer isn't signed.
 
 - **Ctrl+Alt+C** shows or hides Cally from anywhere in Windows.
 - **Alt+K** lists every function, unit, key, shortcut and setting.
