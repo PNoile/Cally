@@ -1,23 +1,58 @@
 # Cally
 
-A personal calculator, built because no existing one quite fit.
+A notepad that does the maths, for Windows. Type on any line and the answer appears beside it.
 
-It works like a notepad: type on any line and the answer appears beside it. Everything is saved, and nothing needs the mouse.
+![Cally with calculations on the left and their answers on the right](docs/images/paper.png)
 
-## Status
+- **Nothing gets lost.** Every page is saved as you type, and closed pages can be reopened.
+- **Made for the keyboard.** Type `sqrt` or press `\` for √. You rarely need Shift, and never the mouse.
+- **Knows units.** `72 km/h to m/s` and `12 V / 4.7 kohm` just work.
+- **Private.** No account, no telemetry, no internet needed. Your pages stay on your computer.
 
-The first version of the Windows app is built. It works offline. More features will be added bit by bit; ideas are at the end of the [spec](docs/spec.md).
+## Install
+
+Download the newest `Cally_…-setup.exe` from [Releases](https://github.com/PNoile/Cally/releases) and run it. It needs Windows 10 or 11 and no administrator rights.
+
+The installer isn't signed yet, so Windows may show "Windows protected your PC". If you downloaded it from this page, choose **More info**, then **Run anyway**. With Smart App Control on, Windows 11 blocks unsigned apps and offers no way around it for a single one.
 
 ## Use it
 
-Build the installer as described below, then run `Cally_0.2.1_x64-setup.exe` from `src-tauri/target/release/bundle/nsis`. It installs for your account only and needs no administrator rights. Windows may warn about an unknown publisher, because the installer isn't signed.
+A short guide opens the first time. After that, one shortcut is enough: **Alt+K** lists every function, unit, key and setting.
 
-- **Ctrl+Alt+C** shows or hides Cally from anywhere in Windows.
-- **Alt+K** lists every function, unit, key, shortcut and setting.
-- **Ctrl+S** saves the page as a Markdown file (`.md`) with its answers, and **Ctrl+O** opens one again. Cally also keeps every page by itself, so this is only for files you want to keep or share.
-- Closing the window only hides it. **Ctrl+Q**, or Quit on the icon near the clock, ends it.
+| Type | Get |
+|---|---|
+| `12.50 + 3.80` | 16.3 |
+| `100 + 10%` | 110 |
+| `width = 5 m`, then `width * 3.2 m` | 16 m² |
+| `/ 2` at the start of a line | Half of the answer above |
+| `Lunch: 12 + 4` | 16, with a label |
 
-Your pages are in one file, `%APPDATA%\app.cally.desktop\cally.json`. Copy it to make a backup.
+| Press | To |
+|---|---|
+| **Ctrl+Alt+C** | Show or hide Cally from anywhere in Windows |
+| **Alt+C** | Copy the answer on this line |
+| **Alt+N**, **Alt+W**, **Alt+R** | Open, close and reopen a page |
+| **Alt+L** | Change the look |
+| **Ctrl+S**, **Ctrl+O** | Save the page as a Markdown file, or open one |
+| **Ctrl+Q** | Quit. Closing the window only hides it |
+
+<details>
+<summary>The other two looks: Precision and Terminal</summary>
+
+![The Precision look, dark and compact](docs/images/precision.png)
+![The Terminal look, dark and monospaced](docs/images/terminal.png)
+
+</details>
+
+**Good to know**
+
+- Keys such as `=` and `'` turn into `+` and `²`. They are made for a US keyboard; **Alt+T** switches them off.
+- On some keyboards, such as Polish, AltGr+C types a letter that Ctrl+Alt+C would catch. Press Alt+K, search "Show" and choose it to switch that shortcut off.
+- `1,5` and `1.5` both mean one and a half. **Alt+M** chooses how answers look.
+- A result marked `≈` is rounded.
+- Your pages are in `%APPDATA%\app.cally.desktop\cally.json`. Copy that file to make a backup.
+
+Found a problem or miss something? [Open an issue](https://github.com/PNoile/Cally/issues/new/choose). For security problems, see [SECURITY.md](SECURITY.md).
 
 ## Work on it
 
@@ -32,6 +67,8 @@ You need [Node.js](https://nodejs.org) 22.12 or newer, [Rust](https://rustup.rs)
 | `npm run test:browser` | Tests the page, using the Edge that comes with Windows |
 | `npm run app:test` | Tests the built app. It runs beside a Cally you have open |
 
+To release, raise the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, update the [changelog](CHANGELOG.md) and push a tag such as `v0.3.0`. GitHub then prepares a draft release. See also [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## How it is built
 
 | Folder | Contents |
@@ -43,7 +80,9 @@ You need [Node.js](https://nodejs.org) 22.12 or newer, [Rust](https://rustup.rs)
 
 Numbers are exact fractions for as long as possible, then decimals with 50 digits. A result marked `≈` is rounded.
 
-## Licences of what Cally uses
+## Licence
+
+Cally is released under the [MIT licence](LICENSE). It uses:
 
 | Part | Used for | Licence |
 |---|---|---|
@@ -52,4 +91,4 @@ Numbers are exact fractions for as long as possible, then decimals with 50 digit
 | [Tauri](https://tauri.app) and its plugins | The Windows app | MIT or Apache 2.0 |
 | [Inter](https://rsms.me/inter/), [Newsreader](https://github.com/productiontype/Newsreader), [JetBrains Mono](https://www.jetbrains.com/lp/mono/) | Fonts, bundled through Fontsource | SIL Open Font License 1.1 |
 
-All of these allow use in a finished app, as long as their licence texts come with it.
+The installer puts the licence texts of these and all smaller parts beside the app, in `THIRD-PARTY-LICENSES.txt`.

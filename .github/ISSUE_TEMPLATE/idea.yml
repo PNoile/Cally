@@ -1,0 +1,15 @@
+name: Idea
+description: A function, unit or improvement you miss
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to work out?
+      description: A real example helps more than a feature name.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Cally help?

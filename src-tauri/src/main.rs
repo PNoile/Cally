@@ -7,7 +7,7 @@ mod storage;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, Manager, Url, WebviewWindow, WindowEvent,
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -19,7 +19,7 @@ const TEST_SHORTCUT: &str = "Ctrl+Alt+Shift+F12";
 /// Passed by Windows when Cally starts with the computer, so no window pops up.
 const HIDDEN: &str = "--hidden";
 
-struct ShortcutWorks(bool);
+const TRAY: &str = "tray";
 
 fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -70,13 +70,37 @@ fn quit(app: AppHandle) {
 }
 
 /// Called once the page is drawn, so the window never flashes empty.
-/// Returns whether the global shortcut could be claimed.
+/// Returns whether the global shortcut is as asked.
 #[tauri::command]
-fn ready(app: AppHandle, works: State<ShortcutWorks>) -> bool {
+fn ready(app: AppHandle, shortcut: bool) -> bool {
+    let works = set_shortcut(app.clone(), shortcut);
     if !std::env::args().any(|a| a == HIDDEN) {
         show(&app);
     }
-    works.0
+    works
+}
+
+/// Claims or frees the global shortcut. False when another program owns it; Cally still works without it.
+/// It can be freed because AltGr counts as Ctrl+Alt, so on some keyboards it types a letter, such as the Polish ć.
+#[tauri::command]
+fn set_shortcut(app: AppHandle, on: bool) -> bool {
+    let shortcut = if storage::test_folder().is_some() { TEST_SHORTCUT } else { SHORTCUT };
+    let keys = app.global_shortcut();
+    let works = keys.is_registered(shortcut) == on
+        || if on { keys.register(shortcut) } else { keys.unregister(shortcut) }.is_ok();
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        let _ = tray.set_tooltip(Some(if on && works { "Cally (Ctrl+Alt+C)" } else { "Cally" }));
+    }
+    works
+}
+
+/// The window only ever shows Cally's own page, never a website.
+fn is_own_page(url: &Url) -> bool {
+    match url.host_str() {
+        Some("tauri.localhost") => true,
+        Some("localhost") => url.scheme() == "tauri" || cfg!(debug_assertions),
+        _ => url.as_str() == "about:blank",
+    }
 }
 
 #[tauri::command]
@@ -108,14 +132,12 @@ fn paint_title_bar(window: WebviewWindow, background: [u8; 3], text: [u8; 3], da
 
 fn main() {
     let mut context = tauri::generate_context!();
-    let testing = storage::test_folder().is_some();
-    if testing {
+    if storage::test_folder().is_some() {
         // A separate identity: its own single instance, window place and title.
         let config = context.config_mut();
         config.identifier = "app.cally.test".into();
         config.app.windows[0].title = "Cally test".into();
     }
-    let shortcut = if testing { TEST_SHORTCUT } else { SHORTCUT };
 
     tauri::Builder::default()
         // Has to come first: a second launch only brings the first window forward.
@@ -132,6 +154,7 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("own-page").on_navigation(|_, url| is_own_page(url)).build())
         .invoke_handler(tauri::generate_handler![
             storage::load,
             storage::save,
@@ -139,20 +162,17 @@ fn main() {
             files::open_file,
             ready,
             quit,
+            set_shortcut,
             starts_with_windows,
             set_starts_with_windows,
             paint_title_bar
         ])
-        .setup(move |app| {
-            // Another program may already own the shortcut. Cally still works without it.
-            let works = app.global_shortcut().register(shortcut).is_ok();
-            app.manage(ShortcutWorks(works));
-
+        .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Open Cally", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            TrayIconBuilder::new()
+            TrayIconBuilder::with_id(TRAY)
                 .icon(app.default_window_icon().expect("the icon is built in").clone())
-                .tooltip(if works { "Cally (Ctrl+Alt+C)" } else { "Cally" })
+                .tooltip("Cally")
                 .menu(&Menu::with_items(app, &[&open, &quit])?)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {

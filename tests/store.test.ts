@@ -26,6 +26,21 @@ describe("R2 nothing gets lost", () => {
     expect(second.active.text).toBe("1+1");
     expect(second.reopen()).toBe(false);
   });
+  it("welcomes new people only", () => {
+    const { storage } = memory();
+    const store = new Store(storage);
+    expect(store.state.welcomed).toBe(false);
+    store.save();
+    expect(new Store(storage).state.welcomed).toBe(false);
+    store.set("welcomed", true);
+    expect(new Store(storage).state.welcomed).toBe(true);
+
+    const older = memory({ cally: JSON.stringify({ tabs: [{ id: "a", text: "1" }] }) });
+    expect(new Store(older.storage).state).toMatchObject({ welcomed: true, shortcut: true });
+    const broken = new Store(memory({ cally: "{broken" }).storage);
+    expect(broken.damaged).toBe(true);
+    expect(broken.state.welcomed).toBe(true);
+  });
   it("always leaves one page open", () => {
     const store = new Store(memory().storage);
     store.close(store.state.active);

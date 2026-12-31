@@ -5,18 +5,21 @@ import "./styles.css";
 import { type Answer, fromMarkdown, toMarkdown } from "../engine";
 import { Editor } from "./editor";
 import { type Action, FeatureList } from "./features";
+import { Guide } from "./guide";
 import { connect } from "./platform";
 import { LOOKS, Store, titleOf } from "./store";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let toastTimer = 0;
-function toast(text: string) {
+function toast(text: string, ms = 1600) {
   $("toast").textContent = text;
   $("toast").classList.add("shown");
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => $("toast").classList.remove("shown"), 1600);
+  toastTimer = window.setTimeout(() => $("toast").classList.remove("shown"), ms);
 }
+const SHORTCUT_TAKEN = "Another program uses Ctrl+Alt+C, so it can't open Cally";
+let shortcutWorks = true;
 const saveFailed = () => toast("Your last change could not be saved");
 const { storage, app } = await connect(saveFailed);
 const store = new Store(storage);
@@ -145,12 +148,13 @@ const actions: Action[] = [
     setAndApply(() => store.set("decimal", store.state.decimal === "," ? "." : ","), () => `Answers look like 1${store.state.decimal}5`) },
   { name: "Typing", key: "Alt+T", title: "Key replacements on or off", state: () => (store.state.replaceKeys ? "On" : "Off"), search: ["shift", "typing"], run: () =>
     setAndApply(() => store.set("replaceKeys", !store.state.replaceKeys), () => `Key replacements ${store.state.replaceKeys ? "on" : "off"}`) },
+  { name: "Guide", key: "", title: "Show the welcome guide again", search: ["help", "tour", "tutorial", "start", "welcome"], run: () => guide.open() },
   { name: "Clear", key: "Alt+X", title: "Clear this page. Ctrl+Z brings it back", search: ["empty", "delete", "example"], run: () => editor.clear() },
   ...(app ? [
     { name: "Save", key: "Ctrl+S", title: "Save this page as a Markdown file", search: ["export", "file", "markdown"], run: () => void saveFile(false) },
     { name: "Save as", key: "Ctrl+Shift+S", title: "Save this page under another name", search: ["export", "file", "markdown", "copy"], run: () => void saveFile(true) },
     { name: "Open", key: "Ctrl+O", title: "Open a saved file as a page", search: ["import", "load", "file", "markdown"], run: () => void openFile() },
-    { name: "Show", key: "Ctrl+Alt+C", title: "Show or hide Cally from anywhere in Windows", search: ["global", "open", "window"], run: () => {} },
+    { name: "Show", key: "Ctrl+Alt+C", title: "Show or hide Cally from anywhere. Choose this to switch it on or off", state: () => (store.state.shortcut ? "On" : "Off"), search: ["global", "open", "window", "altgr"], run: () => void switchShortcut() },
     { name: "Startup", key: "", title: "Start Cally with Windows", state: () => (app.startsWithWindows() ? "On" : "Off"), search: ["autostart", "boot", "login"], run: () => {
       const on = !app.startsWithWindows();
       app.setStartsWithWindows(on).then(
@@ -161,11 +165,30 @@ const actions: Action[] = [
     { name: "Quit", key: "Ctrl+Q", title: "Quit Cally completely. Closing the window only hides it", search: ["exit", "stop"], run: () => void app.quit() },
   ] : []),
 ];
+async function switchShortcut() {
+  const on = !store.state.shortcut;
+  shortcutWorks = await app!.setShortcut(on);
+  if (!shortcutWorks) return toast(SHORTCUT_TAKEN, 5000);
+  store.set("shortcut", on);
+  toast(`Ctrl+Alt+C ${on ? "on" : "off"}`);
+}
 const goTo = (index: number) => {
   const tab = store.state.tabs[index];
   if (tab) change(() => store.select(tab.id));
 };
 const features = new FeatureList($("features"), actions, () => store.state.replaceKeys, (text) => editor.insert(text), () => editor.focus());
+
+const guide = new Guide($("guide"), {
+  look: () => store.state.look,
+  setLook: (look) => { store.set("look", look); draw(); },
+  decimal: () => store.state.decimal,
+  replaces: () => store.state.replaceKeys,
+  setReplaces: (on) => { store.set("replaceKeys", on); editor.configure(store.state); },
+  isApp: !!app,
+  shortcutWorks: () => shortcutWorks && store.state.shortcut,
+  onSeen: () => store.set("welcomed", true),
+  onClose: () => editor.focus(),
+});
 
 const codes: Record<string, string> = { Period: ".", Comma: "," };
 const run = (key: string) => actions.find((a) => a.key === key)!.run();
@@ -184,13 +207,14 @@ if (app) {
     if (!action) return;
     event.preventDefault();
     event.stopPropagation();
+    if (guide.isOpen && event.key.toLowerCase() !== "q") return;
     if (features.isOpen) features.toggle();
     action();
   }, true);
   window.addEventListener("contextmenu", (event) => {
     if (!(event.target as Element).closest(".cm-content, input")) event.preventDefault();
   });
-  app.onShown(() => { if (!features.isOpen) editor.focus(); });
+  app.onShown(() => { if (!features.isOpen && !guide.isOpen) editor.focus(); });
 }
 
 window.addEventListener("keydown", (event) => {
@@ -201,7 +225,7 @@ window.addEventListener("keydown", (event) => {
   if (!digit && !action) return;
   event.preventDefault();
   event.stopPropagation();
-  if (event.repeat) return;
+  if (event.repeat || guide.isOpen) return;
   if (features.isOpen && key !== "K") features.toggle();
   if (digit) goTo(digit - 1);
   else action!.run();
@@ -216,4 +240,7 @@ window.addEventListener("storage", (event) => {
 
 draw();
 editor.focus();
-if (app && !(await app.ready())) toast("Another program uses Ctrl+Alt+C, so it can't open Cally");
+if (!store.state.welcomed) guide.open();
+if (app) shortcutWorks = await app.ready(store.state.shortcut);
+if (store.damaged) toast("Your saved pages could not be read. Cally kept a copy of the file", 10_000);
+else if (!shortcutWorks) toast(SHORTCUT_TAKEN, 5000);

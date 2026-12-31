@@ -1,7 +1,8 @@
 {
   "name": "cally",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.3.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "start": "vite --open",
@@ -9,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p src/engine/tsconfig.json",
     "test": "vitest run",
     "app": "tauri dev",
-    "app:build": "tauri build",
+    "app:build": "tauri build --config src-tauri/tauri.bundle.conf.json",
     "app:test": "cargo test --manifest-path src-tauri/Cargo.toml && playwright test -c playwright.app.config.ts",
     "test:browser": "playwright test"
   },
