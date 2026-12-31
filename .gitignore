@@ -10,3 +10,9 @@ Desktop.ini
 # Local secrets and logs
 .env
 *.log
+
+# Build output
+node_modules/
+dist/
+test-results/
+playwright-report/

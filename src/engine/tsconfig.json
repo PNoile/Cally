@@ -1,0 +1,6 @@
+{
+  // Compiles the maths without any browser types, so it cannot come to depend on the screen.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "lib": ["ES2023"], "types": [] },
+  "include": ["."]
+}
