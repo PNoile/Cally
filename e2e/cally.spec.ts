@@ -156,6 +156,15 @@ test("the feature list is searchable and types what is chosen", async ({ page })
   await expect(answer(page, 0)).toHaveText("10");
 });
 
+test("the list says which key types a symbol, following the setting", async ({ page }) => {
+  const plus = page.locator("#feature-rows .row").first().locator(".press");
+  await page.keyboard.press("Alt+k");
+  await expect(plus.locator("kbd")).toHaveText(["="]);
+  await page.keyboard.press("Alt+t");
+  await page.keyboard.press("Alt+k");
+  await expect(plus.locator("kbd")).toHaveText(["Shift", "="]);
+});
+
 test("all looks switch from the keyboard, and Precision lights up the sources", async ({ page }) => {
   const look = () => page.evaluate(() => document.documentElement.dataset.look);
   expect(await look()).toBe("paper");

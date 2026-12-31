@@ -10,10 +10,11 @@ The first version of the Windows app is built. It works offline. More features w
 
 ## Use it
 
-Build the installer as described below, then run `Cally_0.1.0_x64-setup.exe` from `src-tauri/target/release/bundle/nsis`. It installs for your account only and needs no administrator rights. Windows may warn about an unknown publisher, because the installer isn't signed.
+Build the installer as described below, then run `Cally_0.2.0_x64-setup.exe` from `src-tauri/target/release/bundle/nsis`. It installs for your account only and needs no administrator rights. Windows may warn about an unknown publisher, because the installer isn't signed.
 
 - **Ctrl+Alt+C** shows or hides Cally from anywhere in Windows.
 - **Alt+K** lists every function, unit, key, shortcut and setting.
+- **Ctrl+S** saves the page as a Markdown file (`.md`) with its answers, and **Ctrl+O** opens one again. Cally also keeps every page by itself, so this is only for files you want to keep or share.
 - Closing the window only hides it. **Ctrl+Q**, or Quit on the icon near the clock, ends it.
 
 Your pages are in one file, `%APPDATA%\app.cally.desktop\cally.json`. Copy it to make a backup.
@@ -29,7 +30,7 @@ You need [Node.js](https://nodejs.org) 22.12 or newer, [Rust](https://rustup.rs)
 | `npm start` | Opens Cally as a page in the browser, with its own separate pages |
 | `npm test` | Tests the maths, numbers, units, typing and saving |
 | `npm run test:browser` | Tests the page, using the Edge that comes with Windows |
-| `npm run app:test` | Tests the built app. Quit Cally first |
+| `npm run app:test` | Tests the built app. It runs beside a Cally you have open |
 
 ## How it is built
 

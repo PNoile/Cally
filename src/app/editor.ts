@@ -171,7 +171,10 @@ function complete(context: CompletionContext): CompletionResult | null {
   if (!options.length) return null;
   return {
     from: word.from, filter: false,
-    options: options.map((s) => ({ label: s.label, detail: s.detail, apply: s.insert })),
+    options: options.map((s) => ({
+      label: s.label, apply: s.insert,
+      detail: s.key && context.state.facet(settings).replaceKeys ? `${s.detail} (or press ${s.key})` : s.detail,
+    })),
   };
 }
 

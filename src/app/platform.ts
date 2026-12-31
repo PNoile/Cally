@@ -10,6 +10,9 @@ export interface Platform {
     /** Shows the window. Resolves to false when another program owns the global shortcut. */
     ready: () => Promise<boolean>;
     quit: () => Promise<void>;
+    /** Writes a file, asking where when no path is given. Resolves to the path, or null when cancelled. */
+    saveFile: (text: string, suggestedName: string, path?: string) => Promise<string | null>;
+    openFile: () => Promise<{ file: string | null; text: string } | null>;
     paintTitleBar: () => void;
     startsWithWindows: () => boolean;
     setStartsWithWindows: (on: boolean) => Promise<void>;
@@ -69,6 +72,8 @@ export async function connect(onSaveError: () => void): Promise<Platform> {
     storage,
     app: {
       quit,
+      saveFile: (text, suggestedName, path) => invoke("save_file", { text, suggestedName, path }),
+      openFile: () => invoke("open_file"),
       ready: () => invoke<boolean>("ready"),
       paintTitleBar() {
         const style = getComputedStyle(document.body);

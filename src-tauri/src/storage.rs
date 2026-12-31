@@ -7,10 +7,14 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
+/// Tests set this to a folder of their own, so they never touch real pages.
+pub fn test_folder() -> Option<PathBuf> {
+    std::env::var_os("CALLY_DATA_DIR").map(PathBuf::from)
+}
+
 fn folder(app: &AppHandle) -> Result<PathBuf, String> {
-    // Tests point this somewhere else, so they never touch real pages.
-    if let Some(folder) = std::env::var_os("CALLY_DATA_DIR") {
-        return Ok(folder.into());
+    if let Some(folder) = test_folder() {
+        return Ok(folder);
     }
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
@@ -30,7 +34,7 @@ fn read(path: &Path) -> io::Result<Option<String>> {
 }
 
 /// Writes beside the old file and then swaps, so a crash leaves the old or the new one, never half.
-fn write(path: &Path, text: &str) -> io::Result<()> {
+pub fn write(path: &Path, text: &str) -> io::Result<()> {
     fs::create_dir_all(path.parent().expect("always inside a folder"))?;
     let draft = path.with_extension("tmp");
     let mut file = fs::File::create(&draft)?;

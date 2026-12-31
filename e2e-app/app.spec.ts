@@ -65,17 +65,38 @@ test("calculates, saves to a file and brings everything back", async () => {
 const windows = (script: string) => execFileSync("powershell", ["-NoProfile", "-Command", `
   $u = Add-Type -PassThru -Name U -Namespace W -MemberDefinition '
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+    public delegate bool Each(IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr w, Each e, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr w, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr w, uint m, IntPtr a, string b);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr w, uint c);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
-    [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);'
-  $w = $u::FindWindow("Tauri Window", "Cally")
+    [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);' | Where-Object Name -eq U
+  $w = $u::FindWindow("Tauri Window", "Cally test")
   ${script}`]).toString().trim();
 const visible = () => windows("$u::IsWindowVisible($w)") === "True";
 const pressClose = () => windows("$u::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)");
-/** Presses Ctrl+Alt+C for the whole of Windows, not just for the page. */
+/** Fills in the Windows file dialog that belongs to Cally, and presses its main button. */
+const answerDialog = (path: string) => windows(`
+  $d = [IntPtr]::Zero
+  for ($i = 0; $i -lt 50 -and $d -eq [IntPtr]::Zero; $i++) {
+    Start-Sleep -Milliseconds 100
+    $p = $u::GetWindow($w, 6)
+    if ($p -ne $w -and $u::IsWindowVisible($p)) { $d = $p }
+  }
+  Start-Sleep -Milliseconds 700
+  $script:edit = [IntPtr]::Zero
+  [void]$u::EnumChildWindows($d, { param($c, $l)
+    $name = New-Object Text.StringBuilder 99; [void]$u::GetClassName($c, $name, 99)
+    if ("$name" -eq "Edit" -and $u::IsWindowVisible($c)) { $script:edit = $c; return $false }
+    return $true }, [IntPtr]::Zero)
+  [void]$u::SendMessage($script:edit, 0xC, [IntPtr]::Zero, "${path}")
+  [void]$u::PostMessage($d, 0x111, [IntPtr]1, [IntPtr]::Zero)`);
+/** Presses the test shortcut for the whole of Windows, not just for the page. */
 const pressShortcut = () => windows(`
-  foreach ($c in 17,18,67) { $u::keybd_event($c, 0, 0, [UIntPtr]::Zero) }
-  foreach ($c in 67,18,17) { $u::keybd_event($c, 0, 2, [UIntPtr]::Zero) }`);
+  foreach ($c in 17,18,16,123) { $u::keybd_event($c, 0, 0, [UIntPtr]::Zero) }
+  foreach ($c in 123,16,18,17) { $u::keybd_event($c, 0, 2, [UIntPtr]::Zero) }`);
 
 test("closing hides the window, and the shortcut brings it back", async () => {
   const page = await launch();
@@ -97,6 +118,29 @@ test("copies, and a second launch does not open a second window", async () => {
   const second = spawn(EXE, [], { env: { ...process.env, CALLY_DATA_DIR: folder } });
   expect(await new Promise((done) => second.once("exit", done))).toBe(0);
   expect(visible()).toBe(true);
+  await quit(page);
+});
+
+test("saves a page as Markdown, saves again without asking, and opens it", async () => {
+  const page = await launch();
+  const file = join(folder, "Lab 1.md");
+  await page.keyboard.press("Control+t");
+  await page.keyboard.type("# Lab\nU = 12 V\nUx2");
+  await page.keyboard.press("Control+s");
+  answerDialog(file);
+  await expect(page.locator("#toast")).toHaveText("Saved Lab 1.md");
+  expect(readFileSync(file, "utf8")).toBe("# Lab\n```cally\nU = 12 V  → 12\u00a0V\nU×2       → 24\u00a0V\n```\n");
+
+  await page.keyboard.type("0");
+  await page.keyboard.press("Control+s");
+  await expect(() => expect(readFileSync(file, "utf8")).toContain("→ 240\u00a0V")).toPass();
+
+  await page.keyboard.press("Control+w");
+  await expect(page.locator(".tab")).toHaveCount(1);
+  await page.keyboard.press("Control+o");
+  answerDialog(file);
+  await expect(page.locator(".tab")).toHaveCount(2);
+  await expect(page.locator(".answer").last()).toHaveText(/^240\sV$/);
   await quit(page);
 });
 

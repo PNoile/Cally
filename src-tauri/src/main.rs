@@ -1,6 +1,7 @@
 // Keeps a console window from opening beside the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod files;
 mod storage;
 
 use tauri::{
@@ -13,6 +14,8 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 const SHORTCUT: &str = "Ctrl+Alt+C";
+/// Used while testing, so a test never presses the shortcut of a Cally that is in use.
+const TEST_SHORTCUT: &str = "Ctrl+Alt+Shift+F12";
 /// Passed by Windows when Cally starts with the computer, so no window pops up.
 const HIDDEN: &str = "--hidden";
 
@@ -104,6 +107,16 @@ fn paint_title_bar(window: WebviewWindow, background: [u8; 3], text: [u8; 3], da
 }
 
 fn main() {
+    let mut context = tauri::generate_context!();
+    let testing = storage::test_folder().is_some();
+    if testing {
+        // A separate identity: its own single instance, window place and title.
+        let config = context.config_mut();
+        config.identifier = "app.cally.test".into();
+        config.app.windows[0].title = "Cally test".into();
+    }
+    let shortcut = if testing { TEST_SHORTCUT } else { SHORTCUT };
+
     tauri::Builder::default()
         // Has to come first: a second launch only brings the first window forward.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
@@ -118,18 +131,21 @@ fn main() {
                 })
                 .build(),
         )
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             storage::load,
             storage::save,
+            files::save_file,
+            files::open_file,
             ready,
             quit,
             starts_with_windows,
             set_starts_with_windows,
             paint_title_bar
         ])
-        .setup(|app| {
+        .setup(move |app| {
             // Another program may already own the shortcut. Cally still works without it.
-            let works = app.global_shortcut().register(SHORTCUT).is_ok();
+            let works = app.global_shortcut().register(shortcut).is_ok();
             app.manage(ShortcutWorks(works));
 
             let open = MenuItem::with_id(app, "open", "Open Cally", true, None::<&str>)?;
@@ -158,6 +174,6 @@ fn main() {
                 hide(window.app_handle());
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Cally could not start");
 }

@@ -6,6 +6,8 @@ export type Look = (typeof LOOKS)[number];
 export interface Tab {
   id: string;
   text: string;
+  /** Where Ctrl+S saves this page, once it has been saved or opened. */
+  file?: string;
 }
 export interface Saved {
   tabs: Tab[];
@@ -107,8 +109,14 @@ export class Store {
     this.save();
   }
 
-  open() {
-    const tab = newTab();
+  setFile(id: string, file: string) {
+    const tab = this.state.tabs.find((t) => t.id === id);
+    if (tab) tab.file = file;
+    this.save();
+  }
+
+  open(text = "", file?: string) {
+    const tab: Tab = { ...newTab(text), file };
     this.state.tabs.splice(this.state.tabs.indexOf(this.active) + 1, 0, tab);
     this.select(tab.id);
   }

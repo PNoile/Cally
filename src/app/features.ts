@@ -2,6 +2,8 @@ import { FEATURES, searchFeatures } from "../engine";
 
 /** Something the list can do, such as opening a tab or changing a setting. */
 export interface Action {
+  /** A short word for the left column. */
+  name: string;
   title: string;
   key: string;
   /** Shows the current setting on the right. */
@@ -14,9 +16,23 @@ interface Row {
   group: string;
   label: string;
   title: string;
+  /** What to press, one box for each key. */
+  press: string;
   example: string;
   search: string[];
   choose?: () => void;
+}
+
+/** Draws "Shift =" as two keys. "type sqrt" stays ordinary text. */
+function keyCaps(press: string): (Node | string)[] {
+  if (!press) return [];
+  if (/^(type|u for) /.test(press)) return [press];
+  return press.split(/([ +]|, then )/).filter((p) => p && p !== " " && p !== "+").map((part) => {
+    if (part === ", then ") return " then ";
+    const key = document.createElement("kbd");
+    key.textContent = part;
+    return key;
+  });
 }
 
 /** The searchable list of every function, unit, key and shortcut. */
@@ -26,7 +42,7 @@ export class FeatureList {
   private rows: Row[] = [];
   private selected = 0;
 
-  constructor(private dialog: HTMLDialogElement, private actions: Action[], private insert: (text: string) => void, private onClose: () => void) {
+  constructor(private dialog: HTMLDialogElement, private actions: Action[], private replaces: () => boolean, private insert: (text: string) => void, private onClose: () => void) {
     this.input.type = "text";
     this.input.placeholder = "Search functions, units, keys and settings";
     this.input.setAttribute("aria-label", this.input.placeholder);
@@ -75,15 +91,16 @@ export class FeatureList {
   }
 
   private render() {
-    const all: Row[] = [
-      ...this.actions.map((a): Row => ({
-        group: "Shortcuts and settings", label: a.key, title: a.title, example: a.state?.() ?? "",
-        search: [...a.search, "shortcut", "setting"], choose: a.run,
-      })),
-      ...FEATURES.map((f): Row => ({
-        ...f, example: f.example ?? "", choose: f.insert ? () => this.insert(f.insert!) : undefined,
-      })),
-    ];
+    const features = FEATURES.map((f): Row => ({
+      ...f, press: this.replaces() ? f.press : f.usual ?? f.press, example: f.example ?? "", choose: f.insert ? () => this.insert(f.insert!) : undefined,
+    }));
+    const actions = this.actions.map((a): Row => ({
+      group: "Shortcuts and settings", label: a.name, title: a.title, press: a.key, example: a.state?.() ?? "",
+      search: [...a.search, a.key.toLowerCase(), "shortcut", "setting"], choose: a.run,
+    }));
+    // Symbols come first: they are what people look up most.
+    const isSymbol = (f: Row) => f.group === "Symbols";
+    const all = [...features.filter(isSymbol), ...actions, ...features.filter((f) => !isSymbol(f))];
     this.rows = searchFeatures(all, this.input.value);
     this.list.replaceChildren();
     let group = "";
@@ -93,17 +110,18 @@ export class FeatureList {
         const heading = document.createElement("div");
         heading.className = "group";
         heading.setAttribute("role", "presentation");
-        heading.textContent = { Keys: "Keys that need no Shift" }[group] ?? group;
+        heading.textContent = group;
         this.list.append(heading);
       }
       const item = document.createElement("div");
       item.className = "row";
       item.id = `feature-${index}`;
       item.setAttribute("role", "option");
-      for (const [name, text] of [["label", row.label], ["title", row.title], ["example", row.example]]) {
+      for (const [name, text] of [["label", row.label], ["title", row.title], ["press", row.press], ["example", row.example]]) {
         const cell = document.createElement("span");
         cell.className = name;
-        cell.textContent = text;
+        if (name === "press") cell.append(...keyCaps(text));
+        else cell.textContent = text;
         item.append(cell);
       }
       item.addEventListener("mousemove", () => { if (this.selected !== index) { this.selected = index; this.mark(false); } });

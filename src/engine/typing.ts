@@ -2,16 +2,16 @@ import { CONSTANTS, FUNCTIONS, KEYWORDS } from "./catalog";
 import { splitLine } from "./notepad";
 import { type IsName, WORD, isKnown, unitWord } from "./tokenizer";
 
-/** The keys that need no Shift on a US keyboard, and what they become. */
+/** The keys that need no Shift on a US keyboard, what they become, and the usual way to type it. */
 export const REPLACEMENTS = [
-  { key: "=", symbol: "+", title: "Plus", detail: "stays = after a name at the start of a line" },
-  { key: "x", symbol: "×", title: "Multiply", detail: "after a number, unit, name or bracket" },
-  { key: "[", symbol: "(", title: "Open bracket", detail: "" },
-  { key: "]", symbol: ")", title: "Close bracket", detail: "" },
-  { key: "'", symbol: "²", title: "Squared", detail: "after a number, unit, name or bracket" },
-  { key: "\\", symbol: "√", title: "Square root", detail: "of the next number or bracket" },
-  { key: "-", symbol: "−", title: "Minus", detail: "" },
-  { key: "/", symbol: "÷", title: "Divide", detail: "stays / between units" },
+  { key: "=", symbol: "+", title: "Plus", usual: "Shift =", detail: "After a name at the start of a line, = stays =", example: "3 + 4" },
+  { key: "-", symbol: "−", title: "Minus", usual: "-", detail: "", example: "7 − 2" },
+  { key: "x", symbol: "×", title: "Multiply", usual: "Shift 8", detail: "Works after a number, unit, name or bracket", example: "3 × 4" },
+  { key: "/", symbol: "÷", title: "Divide", usual: "/", detail: "Between units it stays /", example: "12 ÷ 4" },
+  { key: "[", symbol: "(", title: "Open bracket", usual: "Shift 9", detail: "", example: "(3 + 4) × 2" },
+  { key: "]", symbol: ")", title: "Close bracket", usual: "Shift 0", detail: "Can be left out at the end", example: "(3 + 4) × 2" },
+  { key: "'", symbol: "²", title: "Squared", usual: "Shift 6, then 2", detail: "", example: "5²" },
+  { key: "\\", symbol: "√", title: "Square root", usual: "type sqrt", detail: "Covers the next number or bracket", example: "√16" },
 ] as const;
 
 const LAST_WORD = /([\p{L}_][\p{L}\p{Nd}_]*)$/u;
