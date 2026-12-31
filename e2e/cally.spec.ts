@@ -51,6 +51,35 @@ test("one undo brings back the typed key, and one setting turns replacements off
   await expect(line(page, 0)).toContainText("5'=x[");
 });
 
+test("x at the start of a line multiplies the answer above, and can still begin a name", async ({ page }) => {
+  await fresh(page);
+  await page.keyboard.type("10");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("x2");
+  await expect(answer(page, 1)).toHaveText("20");
+  await page.keyboard.press("Enter");
+  await expect(line(page, 1)).toContainText("×2");
+  await page.keyboard.type("x2.5-1");
+  await expect(line(page, 2)).toContainText("×2.5−1");
+  await expect(answer(page, 2)).toHaveText("49");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("x[1=1");
+  await expect(line(page, 3)).toContainText("×(1+1");
+  await expect(answer(page, 3)).toHaveText("98");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("x 2");
+  await expect(line(page, 4)).toContainText("× 2");
+  await page.keyboard.press("Control+z");
+  await expect(line(page, 4)).toContainText("x 2");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("x2 = 5=1");
+  await expect(line(page, 5)).toContainText("x2 = 5+1");
+  await expect(answer(page, 5)).toHaveText("6");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("x2x3");
+  await expect(answer(page, 6)).toHaveText("18");
+});
+
 test("answers update as you type and as earlier lines change", async ({ page }) => {
   await fresh(page);
   await page.keyboard.type("2+3*4");
@@ -63,6 +92,25 @@ test("answers update as you type and as earlier lines change", async ({ page }) 
   await page.keyboard.type("0");
   await expect(answer(page, 0)).toHaveText("122");
   await expect(answer(page, 1)).toHaveText("128");
+});
+
+test("the cursor stays at the end of the text", async ({ page }) => {
+  const gap = async () => {
+    const cursor = (await page.locator(".cm-cursor-primary").boundingBox())!;
+    const text = (await line(page, 0).locator("[class^=tok-]").last().boundingBox())!;
+    return Math.abs(cursor.x - (text.x + text.width));
+  };
+  for (const text of ["100=10%", "2x[3=4"]) {
+    await fresh(page);
+    await page.keyboard.type(text);
+    await expect.poll(gap).toBeLessThan(4);
+    await page.reload();
+    await expect(page.locator(".cm-cursor-primary")).toBeAttached();
+    await expect.poll(gap).toBeLessThan(4);
+    await page.keyboard.press("Home");
+    await page.keyboard.press("End");
+    await expect.poll(gap).toBeLessThan(4);
+  }
 });
 
 test("unfinished input stays quiet", async ({ page }) => {
@@ -135,6 +183,15 @@ test("the feature list is searchable and types what is chosen", async ({ page })
   await page.keyboard.press("Escape");
   await page.keyboard.type("=1");
   await expect(answer(page, 0)).toHaveText("10");
+});
+
+test("the list says which key types a symbol, following the setting", async ({ page }) => {
+  const plus = page.locator("#feature-rows .row").first().locator(".press");
+  await page.keyboard.press("Alt+k");
+  await expect(plus.locator("kbd")).toHaveText(["="]);
+  await page.keyboard.press("Alt+t");
+  await page.keyboard.press("Alt+k");
+  await expect(plus.locator("kbd")).toHaveText(["Shift", "="]);
 });
 
 test("all looks switch from the keyboard, and Precision lights up the sources", async ({ page }) => {

@@ -74,6 +74,11 @@ export function evaluatePage(lines: readonly string[], style: DecimalStyle = "."
     // A trailing "=" is habit from other calculators.
     const body = text.slice(start, end).replace(/=\s*$/, "");
     const tokens = tokenize(body, isName);
+    // "x2" alone on a line multiplies the answer above, unless x2 is a name.
+    if (!name && !labelEnd && tokens.length === 1 && /^[xX]\d+$/.test(tokens[0].text) && !isName(tokens[0].text) && (previous as Entry | null)?.quantity) {
+      const { start: at, end: to, text: word } = tokens[0];
+      tokens.splice(0, 1, { type: "op", text: "*", start: at, end: at + 1 }, { type: "num", text: word.slice(1), start: at + 1, end: to });
+    }
 
     const settle = (result: Partial<Line>, quantity: Quantity | null = null): Line => {
       const done = { ...line, ...result };

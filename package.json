@@ -1,13 +1,16 @@
 {
   "name": "cally",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.1",
   "type": "module",
   "scripts": {
     "start": "vite --open",
     "build": "npm run typecheck && vite build",
     "typecheck": "tsc -p tsconfig.json && tsc -p src/engine/tsconfig.json",
     "test": "vitest run",
+    "app": "tauri dev",
+    "app:build": "tauri build",
+    "app:test": "cargo test --manifest-path src-tauri/Cargo.toml && playwright test -c playwright.app.config.ts",
     "test:browser": "playwright test"
   },
   "dependencies": {
@@ -18,10 +21,13 @@
     "@fontsource-variable/inter": "^6.0.2",
     "@fontsource-variable/jetbrains-mono": "^6.0.2",
     "@fontsource-variable/newsreader": "^6.0.3",
+    "@tauri-apps/api": "^2.13.0",
     "decimal.js": "^10.6.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

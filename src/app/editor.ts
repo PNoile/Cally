@@ -2,7 +2,7 @@ import { autocompletion, acceptCompletion, closeCompletion, completionStatus, mo
 import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { Compartment, EditorSelection, EditorState, Facet, Prec, StateField, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, drawSelection, keymap, placeholder, type DecorationSet, type ViewUpdate } from "@codemirror/view";
-import { type Answer, type DecimalStyle, type Line, evaluatePage, replaceKey, sourcesOf, suggest } from "../engine";
+import { type Answer, type DecimalStyle, type Line, evaluatePage, replaceKey, sourcesOf, startsWithTimes, suggest } from "../engine";
 
 export interface EditorSettings {
   decimal: DecimalStyle;
@@ -24,6 +24,17 @@ class ResultWidget extends WidgetType {
   constructor(readonly line: Line, readonly key = JSON.stringify([line.answer, line.reading, line.message])) { super(); }
   eq(other: ResultWidget) { return other.key === this.key; }
   ignoreEvent() { return true; }
+
+  /** The answer floats at the right edge, but the cursor belongs where the text ends. */
+  coordsAt(dom: HTMLElement) {
+    const line = dom.closest(".cm-line");
+    if (!line) return null;
+    const range = document.createRange();
+    range.setStart(line, 0);
+    range.setEndBefore(line.querySelector(".ghost") ?? dom);
+    const last = [...range.getClientRects()].at(-1);
+    return last ? { left: last.right, right: last.right, top: last.top, bottom: last.bottom } : null;
+  }
 
   toDOM(view: EditorView) {
     const { answer, reading, message } = this.line;
@@ -132,20 +143,48 @@ function namesAbove(state: EditorState, position: number): Set<string> {
   return names;
 }
 
+/** Whether a line can carry on from an answer above it. */
+function hasAnswerAbove(state: EditorState, position: number): boolean {
+  const above = state.field(page).lines.slice(0, state.doc.lineAt(position).number - 1);
+  return !!above.findLast((l) => l.kind === "value" || l.kind === "quiet" || l.kind === "message")?.answer;
+}
+
 /** Swaps keys such as [ and ' for the symbols they stand for. One undo brings the key back. */
 const keyReplacer = EditorView.inputHandler.of((view, from, to, text) => {
   if (text.length !== 1 || !view.state.facet(settings).replaceKeys || view.composing) return false;
   const line = view.state.doc.lineAt(from);
   const names = namesAbove(view.state, from);
-  const symbol = replaceKey(line.text.slice(0, from - line.from), text, (word) => names.has(word));
-  if (!symbol) return false;
+  const isName = (word: string) => names.has(word);
+  let before = line.text.slice(0, from - line.from);
+  const swaps: { from: number; to: number; insert: string }[] = [];
+  if (to === line.to && startsWithTimes(before, text, isName) && hasAnswerAbove(view.state, from)) {
+    const at = line.from + before.search(/x/i);
+    swaps.push({ from: at, to: at + 1, insert: "×" });
+    before = before.replace(/x/i, "×");
+  }
+  const symbol = replaceKey(before, text, isName);
+  if (symbol) swaps.push({ from, to: from + 1, insert: symbol });
+  if (!swaps.length) return false;
   view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + 1 }, userEvent: "input.type" });
   view.dispatch({
-    changes: { from, to: from + 1, insert: symbol }, selection: { anchor: from + symbol.length },
+    changes: swaps, selection: { anchor: from + (symbol ?? text).length },
     annotations: isolateHistory.of("full"), userEvent: "input.replace", scrollIntoView: true,
   });
   return true;
 });
+
+/** Leaving a line such as "x2" settles that it is not a name. The new line itself comes from the usual Enter. */
+function settleTimes(view: EditorView): boolean {
+  const { state } = view;
+  const { head, empty } = state.selection.main;
+  const line = state.doc.lineAt(head);
+  const word = /^\s*([xX]\d+)\s*$/.exec(line.text)?.[1];
+  if (word && empty && head === line.to && state.facet(settings).replaceKeys && !namesAbove(state, head).has(word) && hasAnswerAbove(state, head)) {
+    const at = line.from + line.text.search(/x/i);
+    view.dispatch({ changes: { from: at, to: at + 1, insert: "×" }, annotations: isolateHistory.of("full"), userEvent: "input.replace" });
+  }
+  return false;
+}
 
 function complete(context: CompletionContext): CompletionResult | null {
   const word = context.matchBefore(/[\p{L}_][\p{L}\p{Nd}_]*/u);
@@ -160,7 +199,10 @@ function complete(context: CompletionContext): CompletionResult | null {
   if (!options.length) return null;
   return {
     from: word.from, filter: false,
-    options: options.map((s) => ({ label: s.label, detail: s.detail, apply: s.insert })),
+    options: options.map((s) => ({
+      label: s.label, apply: s.insert,
+      detail: s.key && context.state.facet(settings).replaceKeys ? `${s.detail} (or press ${s.key})` : s.detail,
+    })),
   };
 }
 
@@ -168,7 +210,7 @@ const completionKeys = Prec.highest(keymap.of([
   { key: "ArrowDown", run: moveCompletionSelection(true) },
   { key: "ArrowUp", run: (view) => selectedCompletionIndex(view.state) !== null && moveCompletionSelection(false)(view) },
   // Enter is only taken when a suggestion was picked; otherwise it starts a new line.
-  { key: "Enter", run: acceptCompletion },
+  { key: "Enter", run: (view) => acceptCompletion(view) || settleTimes(view) },
   { key: "Tab", run: (view) => {
     if (completionStatus(view.state) !== "active") return false;
     if (selectedCompletionIndex(view.state) === null) moveCompletionSelection(true)(view);

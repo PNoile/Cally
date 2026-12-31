@@ -15,6 +15,10 @@ describe("R1 notepad", () => {
     expect(show("10\n* 5")).toBe("50");
     expect(show("10\nsome note\n\n÷ 4")).toBe("2.5");
     expect(show("10\n- 5")).toBe("−5");
+    expect(show("10\nx5")).toBe("50");
+    expect(show("x2 = 3\n10\nx2")).toBe("3");
+    expect(show("10\nx2 = 3")).toBe("3");
+    expect(show("x5")).toBe("(note)");
     expect(show("10\nans × 2")).toBe("20");
     expect(show("+ 5")).toBe("! There is no answer above to continue from");
     expect(show("10\n1/0\n+ 5")).toBe("! There is no answer above to continue from");
