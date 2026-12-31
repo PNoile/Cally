@@ -1,0 +1,146 @@
+import "@fontsource-variable/inter";
+import "@fontsource-variable/newsreader";
+import "@fontsource-variable/jetbrains-mono";
+import "./styles.css";
+import type { Answer } from "../engine";
+import { Editor } from "./editor";
+import { type Action, FeatureList } from "./features";
+import { LOOKS, Store, titleOf } from "./store";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const store = new Store(localStorage);
+
+let toastTimer = 0;
+function toast(text: string) {
+  $("toast").textContent = text;
+  $("toast").classList.add("shown");
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => $("toast").classList.remove("shown"), 1600);
+}
+store.onSaveError = () => toast("This browser would not save your last change");
+
+async function copy(answer: Answer | undefined) {
+  if (!answer) return toast("No answer to copy yet");
+  try {
+    await navigator.clipboard.writeText(answer.copy);
+    toast(`Copied ${answer.copy}`);
+  } catch {
+    toast("The browser blocked copying");
+  }
+}
+
+const editor = new Editor($("page"), store.state, {
+  change: (id, text) => { store.write(id, text); drawTabs(); },
+  copy,
+});
+
+function drawTabs() {
+  const nav = $("tabs");
+  const { tabs, active } = store.state;
+  nav.replaceChildren(...tabs.map((tab) => {
+    const item = document.createElement("div");
+    item.className = "tab";
+    item.classList.toggle("active", tab.id === active);
+    const open = document.createElement("button");
+    open.className = "name";
+    open.textContent = titleOf(tab);
+    if (tab.id === active) open.setAttribute("aria-current", "page");
+    open.addEventListener("click", () => change(() => store.select(tab.id)));
+    const close = document.createElement("button");
+    close.className = "close";
+    close.textContent = "×";
+    close.title = "Close (Alt+W)";
+    close.setAttribute("aria-label", `Close ${titleOf(tab)}`);
+    close.addEventListener("click", () => closeTab(tab.id));
+    item.append(open, close);
+    return item;
+  }));
+  const add = document.createElement("button");
+  add.className = "add";
+  add.textContent = "+";
+  add.title = "New page (Alt+N)";
+  add.setAttribute("aria-label", "New page");
+  add.addEventListener("click", () => change(() => store.open()));
+  nav.append(add);
+  nav.querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  document.title = `${titleOf(store.active)} · Cally`;
+}
+
+/** Brings the screen in line with the store. */
+function draw() {
+  document.documentElement.dataset.look = store.state.look;
+  editor.show(store.active.id, store.active.text);
+  drawTabs();
+}
+function change(action: () => void) {
+  action();
+  draw();
+  editor.focus();
+}
+function closeTab(id: string) {
+  const { text } = store.state.tabs.find((t) => t.id === id)!;
+  change(() => { store.close(id); editor.forget(id); });
+  if (text.trim()) toast("Closed. Alt+R brings it back");
+}
+function setAndApply(action: () => void, message: () => string) {
+  action();
+  editor.configure(store.state);
+  draw();
+  toast(message());
+}
+
+const named = (word: string) => word[0].toUpperCase() + word.slice(1);
+const actions: Action[] = [
+  { key: "Alt+K", title: "Open or close this list", search: ["help", "features", "find"], run: () => features.toggle() },
+  { key: "Alt+C", title: "Copy the answer on this line", search: ["result", "clipboard"], run: () => void copy(editor.answerAtCursor()) },
+  { key: "Alt+N", title: "New page", search: ["tab", "add"], run: () => change(() => store.open()) },
+  { key: "Alt+W", title: "Close this page", search: ["tab"], run: () => closeTab(store.state.active) },
+  { key: "Alt+R", title: "Reopen the page closed last", search: ["tab", "undo", "restore"], run: () => {
+    let found = false;
+    change(() => { found = store.reopen(); });
+    if (!found) toast("No closed page to bring back");
+  } },
+  { key: "Alt+.", title: "Next page", search: ["tab", "switch"], run: () => change(() => store.step(1)) },
+  { key: "Alt+,", title: "Previous page", search: ["tab", "switch"], run: () => change(() => store.step(-1)) },
+  { key: "Alt+1", title: "First page, and so on up to Alt+9", search: ["tab", "switch"], run: () => goTo(0) },
+  { key: "Alt+L", title: "Change the look", state: () => named(store.state.look), search: ["theme", "paper", "precision", "terminal", "dark"], run: () => {
+    store.set("look", LOOKS[(LOOKS.indexOf(store.state.look) + 1) % LOOKS.length]);
+    draw();
+    toast(named(store.state.look));
+  } },
+  { key: "Alt+M", title: "Show answers with a comma or a dot", state: () => (store.state.decimal === "," ? "1,5" : "1.5"), search: ["decimal", "separator"], run: () =>
+    setAndApply(() => store.set("decimal", store.state.decimal === "," ? "." : ","), () => `Answers look like 1${store.state.decimal}5`) },
+  { key: "Alt+T", title: "Key replacements on or off", state: () => (store.state.replaceKeys ? "On" : "Off"), search: ["shift", "typing"], run: () =>
+    setAndApply(() => store.set("replaceKeys", !store.state.replaceKeys), () => `Key replacements ${store.state.replaceKeys ? "on" : "off"}`) },
+  { key: "Alt+X", title: "Clear this page. Ctrl+Z brings it back", search: ["empty", "delete", "example"], run: () => editor.clear() },
+];
+const goTo = (index: number) => {
+  const tab = store.state.tabs[index];
+  if (tab) change(() => store.select(tab.id));
+};
+const features = new FeatureList($("features"), actions, (text) => editor.insert(text), () => editor.focus());
+
+const codes: Record<string, string> = { Period: ".", Comma: "," };
+window.addEventListener("keydown", (event) => {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const key = codes[event.code] ?? event.key.toUpperCase();
+  const digit = /^[1-9]$/.test(key) ? Number(key) : 0;
+  const action = actions.find((a) => a.key === `Alt+${key}`);
+  if (!digit && !action) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.repeat) return;
+  if (features.isOpen && key !== "K") features.toggle();
+  if (digit) goTo(digit - 1);
+  else action!.run();
+}, true);
+
+// Another window saved something: show it here too.
+window.addEventListener("storage", (event) => {
+  if (event.key !== "cally" || !store.adopt(event.newValue)) return;
+  editor.configure(store.state);
+  draw();
+});
+
+draw();
+editor.focus();
