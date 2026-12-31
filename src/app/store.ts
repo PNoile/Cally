@@ -17,6 +17,10 @@ export interface Saved {
   look: Look;
   decimal: DecimalStyle;
   replaceKeys: boolean;
+  /** Whether Ctrl+Alt+C shows and hides the Windows app. */
+  shortcut: boolean;
+  /** Whether the welcome guide has been closed once. */
+  welcomed: boolean;
 }
 
 /** The part of localStorage that is used, so tests can pass their own. */
@@ -63,12 +67,17 @@ function restore(raw: string | null): Saved | null {
     look: LOOKS.includes(data.look as Look) ? data.look! : "paper",
     decimal: data.decimal === "," ? "," : ".",
     replaceKeys: data.replaceKeys !== false,
+    shortcut: data.shortcut !== false,
+    // Pages from before there was a guide belong to someone who knows Cally already.
+    welcomed: data.welcomed !== false,
   };
 }
 
 /** Holds every page and setting, and writes each change to storage. */
 export class Store {
   state: Saved;
+  /** Whether saved pages were found but could not be read. A copy of them was kept. */
+  damaged = false;
   /** Called when saving fails, for example because storage is full. */
   onSaveError: () => void = () => {};
 
@@ -79,10 +88,11 @@ export class Store {
       saved = restore(raw);
     } catch {
       // Keep what could not be read, rather than overwriting it.
+      this.damaged = true;
       try { storage.setItem(`${KEY}-unreadable-${Date.now()}`, raw!); } catch { /* storage is full */ }
     }
     const first = newTab(EXAMPLE);
-    this.state = saved ?? { tabs: [first], active: first.id, closed: [], look: "paper", decimal: ".", replaceKeys: true };
+    this.state = saved ?? { tabs: [first], active: first.id, closed: [], look: "paper", decimal: ".", replaceKeys: true, shortcut: true, welcomed: this.damaged };
   }
 
   get active(): Tab {
@@ -97,7 +107,7 @@ export class Store {
     }
   }
 
-  set<K extends "look" | "decimal" | "replaceKeys">(key: K, value: Saved[K]) {
+  set<K extends "look" | "decimal" | "replaceKeys" | "shortcut" | "welcomed">(key: K, value: Saved[K]) {
     this.state[key] = value;
     this.save();
   }

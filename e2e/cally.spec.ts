@@ -8,6 +8,9 @@ test.beforeEach(async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   page.on("pageerror", (error) => { throw error; });
   await page.goto("/");
+  await expect(page.locator("#guide")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#guide")).toBeHidden();
 });
 
 /** Types without ever holding Shift. */
@@ -24,6 +27,38 @@ test("the first launch shows a finished example that can be cleared", async ({ p
   await expect(page.locator(".cm-placeholder")).toBeVisible();
   await page.keyboard.press("Control+z");
   await expect(page.locator(".answer").first()).toHaveText("25");
+});
+
+test("the guide opens once, needs no mouse, and can be opened again", async ({ page }) => {
+  const guide = page.locator("#guide");
+  await page.reload();
+  await expect(page.locator(".answer").first()).toBeVisible();
+  await expect(guide).toBeHidden();
+
+  await page.keyboard.press("Alt+k");
+  await page.keyboard.type("guide");
+  await page.keyboard.press("Enter");
+  await expect(guide.locator("h2")).toHaveText("Welcome to Cally");
+  await expect(guide.locator("output")).toHaveText([same("16.3"), same("110"), same("20 m/s")]);
+  // Shortcuts wait until the guide is closed.
+  await page.keyboard.press("Alt+n");
+  await expect(page.locator(".tab")).toHaveCount(1);
+
+  await page.keyboard.press("Enter");
+  await guide.getByLabel("Use these keys").focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  await guide.getByLabel("Paper").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("html")).toHaveAttribute("data-look", "precision");
+  await page.keyboard.press("Enter");
+  await expect(guide).toContainText("Alt");
+  await page.keyboard.press("Enter");
+  await expect(guide).toBeHidden();
+
+  await fresh(page);
+  await page.keyboard.type("5'");
+  await expect(line(page, 0)).toContainText("5'");
 });
 
 test("the two target sums need no Shift", async ({ page }) => {
@@ -176,7 +211,7 @@ test("the feature list is searchable and types what is chosen", async ({ page })
   await page.keyboard.type("square root");
   await expect(page.locator("#feature-rows .row").first()).toContainText("√");
   await page.keyboard.press("Enter");
-  await expect(page.locator("dialog")).toBeHidden();
+  await expect(page.locator("#features")).toBeHidden();
   await page.keyboard.type("81");
   await expect(answer(page, 0)).toHaveText("9");
   await page.keyboard.press("Alt+k");

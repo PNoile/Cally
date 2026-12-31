@@ -7,8 +7,9 @@ export interface Platform {
   storage: Storage;
   /** Extra abilities of the Windows app. Missing in a browser. */
   app?: {
-    /** Shows the window. Resolves to false when another program owns the global shortcut. */
-    ready: () => Promise<boolean>;
+    /** Shows the window. Resolves to false when the global shortcut could not be set as asked. */
+    ready: (shortcut: boolean) => Promise<boolean>;
+    setShortcut: (on: boolean) => Promise<boolean>;
     quit: () => Promise<void>;
     /** Writes a file, asking where when no path is given. Resolves to the path, or null when cancelled. */
     saveFile: (text: string, suggestedName: string, path?: string) => Promise<string | null>;
@@ -60,7 +61,12 @@ export async function connect(onSaveError: () => void): Promise<Platform> {
 
   const [loaded, autostart] = await Promise.all([
     invoke<string | null>("load", { name: "cally" }), invoke<boolean>("starts_with_windows"),
-  ]);
+  ]).catch(async (error) => {
+    // Without this the window would never appear. Nothing is saved, so the pages stay as they are.
+    document.body.textContent = `Cally can't read its saved pages, so it has not opened them. Nothing was changed. Quit Cally with the icon near the clock and try again. (${error})`;
+    await invoke("ready", { shortcut: true });
+    throw error;
+  });
   const storage = new DiskStorage(loaded, (name, text) => invoke("save", { name, text }), onSaveError);
   let starts = autostart;
   const quit = async () => {
@@ -74,7 +80,8 @@ export async function connect(onSaveError: () => void): Promise<Platform> {
       quit,
       saveFile: (text, suggestedName, path) => invoke("save_file", { text, suggestedName, path }),
       openFile: () => invoke("open_file"),
-      ready: () => invoke<boolean>("ready"),
+      ready: (shortcut) => invoke<boolean>("ready", { shortcut }),
+      setShortcut: (on) => invoke<boolean>("set_shortcut", { on }),
       paintTitleBar() {
         const style = getComputedStyle(document.body);
         const dark = getComputedStyle(document.documentElement).colorScheme === "dark";

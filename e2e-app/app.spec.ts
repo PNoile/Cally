@@ -1,5 +1,5 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, type Page, chromium, expect, test } from "@playwright/test";
@@ -11,7 +11,7 @@ let app: ChildProcess;
 let browser: Browser;
 let exited: Promise<unknown>;
 
-async function launch(): Promise<Page> {
+async function launch(first = true, shows = ".cm-content"): Promise<Page> {
   app = spawn(EXE, [], {
     env: {
       ...process.env, CALLY_DATA_DIR: folder, WEBVIEW2_USER_DATA_FOLDER: join(folder, "webview"),
@@ -21,7 +21,12 @@ async function launch(): Promise<Page> {
   exited = new Promise((done) => app.once("exit", done));
   await expect(async () => { browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); }).toPass({ timeout: 20_000 });
   const page = browser.contexts()[0].pages()[0];
-  await expect(page.locator(".cm-content")).toBeVisible();
+  await expect(page.locator(shows)).toBeVisible();
+  if (first) {
+    await expect(page.locator("#guide")).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await expect(page.locator("#guide")).toBeHidden();
   return page;
 }
 async function quit(page: Page) {
@@ -51,7 +56,7 @@ test("calculates, saves to a file and brings everything back", async () => {
   await quit(page);
   expect(saved().tabs[1].text).toBe("(3,5+4,25)×(12−7,6)÷2+1");
 
-  page = await launch();
+  page = await launch(false);
   await expect(page.locator(".answer")).toHaveText("18.05");
   expect(await page.evaluate(() => document.documentElement.dataset.look)).toBe("precision");
   await page.keyboard.press("Control+w");
@@ -144,9 +149,57 @@ test("saves a page as Markdown, saves again without asking, and opens it", async
   await quit(page);
 });
 
+test("says so when the pages can't be read, instead of never appearing", async () => {
+  mkdirSync(join(folder, "cally.json"));
+  const page = await launch(false, "body");
+  await expect(page.locator("body")).toContainText("Nothing was changed");
+  await expect.poll(visible).toBe(true);
+});
+
+test("the page can't reach other files or websites", async () => {
+  const page = await launch();
+  const call = (command: string, args: object) => page.evaluate(
+    ([c, a]) => (window as any).__TAURI_INTERNALS__.invoke(c, a).then(() => "done", () => "refused"), [command, args] as const);
+  expect(await call("save", { name: "files", text: "[]" })).toBe("refused");
+  expect(await call("load", { name: "../cally" })).toBe("refused");
+  // A path nobody chose makes Windows ask, rather than being written.
+  const planted = join(folder, "planted.md");
+  // Not awaited inside the page, because filling in the dialog blocks this script.
+  await page.evaluate((path) => {
+    (window as any).saving = (window as any).__TAURI_INTERNALS__.invoke("save_file", { text: "x", suggestedName: "x", path });
+  }, planted);
+  answerDialog(join(folder, "chosen.md"));
+  await page.evaluate(() => (window as any).saving);
+  expect(readdirSync(folder)).toContain("chosen.md");
+  expect(readdirSync(folder)).not.toContain("planted.md");
+
+  await page.evaluate(() => { location.href = "https://example.com/"; });
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => location.hostname)).toBe("tauri.localhost");
+  await quit(page);
+});
+
+test("the global shortcut can be switched off, and stays off", async () => {
+  let page = await launch();
+  await page.keyboard.press("Alt+k");
+  await page.keyboard.type("altgr");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#toast")).toHaveText("Ctrl+Alt+C off");
+  await quit(page);
+  page = await launch(false);
+  await expect.poll(visible).toBe(true);
+  pressClose();
+  await expect.poll(visible).toBe(false);
+  pressShortcut();
+  await page.waitForTimeout(500);
+  expect(visible()).toBe(false);
+  await quit(page);
+});
+
 test("sets a damaged file aside instead of overwriting it", async () => {
   writeFileSync(join(folder, "cally.json"), "{broken");
-  const page = await launch();
+  const page = await launch(false);
+  await expect(page.locator("#toast")).toContainText("Cally kept a copy");
   await page.keyboard.type("1");
   await quit(page);
   const copy = readdirSync(folder).find((f) => f.startsWith("cally-unreadable"));
