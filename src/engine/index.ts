@@ -2,5 +2,5 @@
 export { evaluatePage, sourcesOf, type Answer, type Line, type Span } from "./notepad";
 export { type DecimalStyle } from "./format";
 export { fromMarkdown, toMarkdown } from "./markdown";
-export { replaceKey } from "./typing";
+export { replaceKey, startsWithTimes } from "./typing";
 export { FEATURES, searchFeatures, suggest, type Feature } from "./suggest";

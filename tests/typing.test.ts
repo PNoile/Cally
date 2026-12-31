@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FEATURES, replaceKey, searchFeatures, suggest } from "../src/engine";
+import { FEATURES, replaceKey, searchFeatures, startsWithTimes, suggest } from "../src/engine";
 import { show } from "./helpers";
 
 const names = new Set(["width", "ma"]);
@@ -23,6 +23,11 @@ describe("R3 typing without Shift", () => {
   });
   it("leaves words alone", () => {
     for (const text of ["max", "exp", "tax", "box 5", "don't", "well-known", "and/or", "x = 5", "the mix", "# a-b [x]", "it's 5x"]) expect(type(text)).toBe(text);
+  });
+  it("reads x at the start of a line as times once it can't be a name", () => {
+    const is = (before: string, key: string) => startsWithTimes(before, key, (w) => w === "x3");
+    for (const [before, key] of [["x ", "2"], ["x", "["], ["x", "\\"], ["x2", "-"], ["x2", "'"], ["x2", "."], ["x2", "x"]]) expect(is(before, key), before + key).toBe(true);
+    for (const [before, key] of [["x", "2"], ["x2", "="], ["x2 ", "="], ["x ", "="], ["x", "y"], ["x2", "a"], ["x3", "-"], ["2x", "["], ["max", "["]]) expect(is(before, key), before + key).toBe(false);
   });
   it("offers to multiply inside labels", () => expect(type("Lunch: 3x4")).toBe("Lunch: 3×4"));
 });
